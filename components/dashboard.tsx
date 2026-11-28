@@ -1023,7 +1023,7 @@ function ApiLab({ resources }: { resources: Record<ResourceKey, Resource> }) {
         </div>
 
         <div className="request-builder">
-          <div className="request-head"><div><Badge tone={selected.method === "GET" ? "good" : "violet"}>{selected.method}</Badge><span>{selected.group}</span></div><h3>{selected.name}</h3><p>{selected.description}</p></div>
+          <div className="request-head"><div><Badge tone={selected.method === "GET" ? "good" : "violet"}>{selected.method}</Badge><span>{selected.group}</span>{selected.deprecated ? <Badge tone="warm">Deprecated</Badge> : null}</div><h3>{selected.name}</h3><p>{selected.description}</p></div>
           <label>Path<input value={path} onChange={(event) => setPath(event.target.value)} spellCheck={false} /></label>
           <label>Query string<input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="page=1&limit=10" spellCheck={false} /></label>
           {isMediaRejection ? <>
