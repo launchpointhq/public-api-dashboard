@@ -802,7 +802,7 @@ function NetworkView({ resources, loadResource }: { resources: Record<ResourceKe
                     const target = whole.format(campaign.trial.goal.targetViews);
                     return <small className="table-subline" key={campaign.programId}>
                       {campaign.programName}:{" "}
-                      {typeof average === "number" ? compact.format(average) : "Pending views"} / {target} average views per video
+                      {typeof average === "number" ? whole.format(Math.floor(average)) : "Pending views"} / {target} average views per video
                     </small>;
                   })}
                 </td><td>{handles.length ? handles.slice(0, 2).map((handle: Json) => `@${handle.handle}`).join(", ") : "—"}</td><td>{creator.phone ? String(creator.phone) : "—"}</td></tr>;
