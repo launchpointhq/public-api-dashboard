@@ -797,10 +797,11 @@ function NetworkView({ resources, loadResource }: { resources: Record<ResourceKe
                 );
                 return <tr key={creator.id}><td><div className="avatar-cell"><span>{String(creator.name || "?").slice(0, 1)}</span><div><strong>{creator.name || "Unnamed creator"}</strong></div></div></td><td><Badge tone={creator.status === "active" ? "good" : "neutral"}>{creator.status || "inactive"}</Badge></td><td>
                   {campaigns.length}
-                  {averageViewTrials.map((campaign: Json, index: number) => {
+                  {averageViewTrials.map((campaign: Json) => {
                     const average = campaign.trial.progress?.goalValue;
                     const target = whole.format(campaign.trial.goal.targetViews);
-                    return <small className="table-subline" key={campaign.id ?? index}>
+                    return <small className="table-subline" key={campaign.programId}>
+                      {campaign.programName}:{" "}
                       {typeof average === "number" ? compact.format(average) : "Pending views"} / {target} average views per video
                     </small>;
                   })}
