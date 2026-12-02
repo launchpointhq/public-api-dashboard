@@ -719,6 +719,7 @@ function Content({ resources, loadResource }: { resources: Record<ResourceKey, R
                 {selectedPost?.thumbnail ? <img className="detail-thumbnail" src={selectedPost.thumbnail} alt="" /> : null}
                 <h3>{postDetail.title || "Untitled post"}</h3>
                 <p>{postDetail.description || `${postDetail.creator || postDetail.creatorInfo?.name || "Creator"} posted this on ${formatDate(postDetail.uploadedAt)}.`}</p>
+                {postDetail.rejection ? <p><strong>Rejected {formatDate(postDetail.rejection.rejectedAt)}:</strong> {postDetail.rejection.reason ?? "No reason recorded"}</p> : null}
                 <a href={postDetail.url} target="_blank" rel="noreferrer">Open original <ExternalLink size={14} /></a>
                 <div className="post-ad-code"><span>Ad code</span><PostAdCode key={postDetail.adCode} code={postDetail.adCode} /></div>
                 <div className="post-ad-code"><span>Latest confirmation</span><PostConfirmation confirmation={postDetail.confirmation} /></div>
@@ -791,7 +792,13 @@ function NetworkView({ resources, loadResource }: { resources: Record<ResourceKe
               {creators.map((creator: Json) => {
                 const campaigns = Array.isArray(creator.campaigns) ? creator.campaigns : [];
                 const handles = campaigns.flatMap((campaign: Json) => campaign.handles ?? []);
-                return <tr key={creator.id}><td><div className="avatar-cell"><span>{String(creator.name || "?").slice(0, 1)}</span><div><strong>{creator.name || "Unnamed creator"}</strong></div></div></td><td><Badge tone={creator.status === "active" ? "good" : "neutral"}>{creator.status || "inactive"}</Badge></td><td>{campaigns.length}</td><td>{handles.length ? handles.slice(0, 2).map((handle: Json) => `@${handle.handle}`).join(", ") : "—"}</td><td>{creator.phone ? String(creator.phone) : "—"}</td></tr>;
+                return <tr key={creator.id}><td><div className="avatar-cell"><span>{String(creator.name || "?").slice(0, 1)}</span><div><strong>{creator.name || "Unnamed creator"}</strong></div></div></td><td><Badge tone={creator.status === "active" ? "good" : "neutral"}>{creator.status || "inactive"}</Badge></td><td>{campaigns.length ? <details><summary>{campaigns.length} program(s)</summary>{campaigns.map((campaign: Json) => <div key={campaign.programId}>
+                  <strong>{campaign.programName}</strong>
+                  <small className="table-subline">Joined: {formatDate(campaign.joinedAt)} · First post: {formatDate(campaign.firstPostAt)}</small>
+                  <small className="table-subline">Trial: {campaign.trial?.state ?? "None"} · Warm-up: {campaign.warmup?.submitted ? formatDate(campaign.warmup.submittedAt) : campaign.warmup ? "Not submitted" : "Unavailable"}</small>
+                  {campaign.discordChannelId ? <small className="table-subline">Creator channel: {campaign.discordChannelId}</small> : null}
+                  {campaign.coach ? <small className="table-subline">Coach: {campaign.coach.name} · Assigned: {formatDate(campaign.coach.assignedAt)}{campaign.coach.discordChannelId ? ` · Channel: ${campaign.coach.discordChannelId}` : ""}</small> : null}
+                </div>)}</details> : "—"}</td><td>{handles.length ? handles.slice(0, 2).map((handle: Json) => `@${handle.handle}`).join(", ") : "—"}</td><td>{creator.phone ? String(creator.phone) : "—"}</td></tr>;
               })}
             </tbody></table></div>
           ) : <Empty title="No contracted creators" body="The key is connected; this test company has no creator rows yet." />}
@@ -857,6 +864,95 @@ function Money({ resources, loadResource }: { resources: Record<ResourceKey, Res
         ) : <Empty title="No wallet activity" body="Credits and debits will build the ledger here." />}
       </section>
     </div>
+  );
+}
+
+function ProgramRelayFormats({ programId }: { programId: string }) {
+  const [page, setPage] = useState(1);
+  const [revision, setRevision] = useState(0);
+  const [state, setState] = useState<Resource>({ status: "loading" });
+  useEffect(() => {
+    const controller = new AbortController();
+    setState({ status: "loading" });
+    void callApi(`/programs/${encodeURIComponent(programId)}/relay-formats?page=${page}`, { signal: controller.signal })
+      .then(({ data }) => {
+        if (!controller.signal.aborted) setState({ status: "ready", data });
+      })
+      .catch((error: Error) => {
+        if (!controller.signal.aborted) setState({ status: "error", error: error.message });
+      });
+    return () => controller.abort();
+  }, [page, programId, revision]);
+
+  const formats = rows(state);
+  return (
+    <section className="table-panel">
+      <SectionTitle kicker="Relay production" title="Relay formats" />
+      {state.status === "loading" ? <div className="loading-block"><LoaderCircle className="spin" /> Reading Relay formats…</div> : state.status === "error" ? (
+        <ErrorState title="Relay formats failed to load" body={state.error ?? "Unknown error"} onRetry={() => setRevision((value) => value + 1)} />
+      ) : formats.length ? (
+        <div className="data-table-wrap"><table className="data-table">
+          <thead><tr><th>Format</th><th>Setup</th><th>Production</th><th>Last revision</th><th>Layout and clips</th></tr></thead>
+          <tbody>{formats.map((format: Json) => (
+            <tr key={format.id}>
+              <td><strong>{format.name ?? "Untitled format"}</strong><small className="table-subline">{format.status} · {format.shownInApp ? "Shown in app" : "Not shown in app"}</small></td>
+              <td>{format.setupComplete === null ? "Not assessed" : format.setupComplete ? "Complete" : "Incomplete"}{format.setupIssues?.length ? <small className="table-subline">{format.setupIssues.map((issue: string) => issue.replaceAll("_", " ")).join(", ")}</small> : null}</td>
+              <td>{format.deliveredPackageCount} delivered<small className="table-subline">{format.verifiedPostCount} verified posts</small></td>
+              <td>{format.lastEditedBy?.name ?? "Editor unknown"}<small className="table-subline">{formatDate(format.lastEditedAt)}</small></td>
+              <td>{format.layout.editingMode === "auto" ? "Auto edit" : format.layout.editingMode === "human" ? "Human edit" : "No layout"}<small className="table-subline">{format.included.clips.length} clips · {format.included.exampleVideoUrls.length} examples</small>
+                <details><summary>View specifications</summary>
+                  {format.layout.autoEdit ? <pre>{JSON.stringify(format.layout.autoEdit, null, 2)}</pre> : null}
+                  <ol>{format.included.clips.map((clip: Json) => <li key={clip.position}>
+                    <strong>{clip.inputKind} · {clip.captureMethod.replaceAll("_", " ")} · {clip.minAssetCount} minimum assets</strong>
+                    {clip.script ? <small className="table-subline">Script: {clip.script}</small> : null}
+                    {clip.directions ? <small className="table-subline">Directions: {clip.directions}</small> : null}
+                    {clip.introScript ? <small className="table-subline">Intro script: {clip.introScript}</small> : null}
+                    {clip.introDirections ? <small className="table-subline">Intro directions: {clip.introDirections}</small> : null}
+                  </li>)}</ol>
+                  {format.included.exampleVideoUrls.map((url: string) => <small key={url} className="table-subline">{url}</small>)}
+                </details>
+              </td>
+            </tr>
+          ))}</tbody>
+        </table></div>
+      ) : <Empty title={state.data?.hasRelayFormats ? "No formats on this page" : "No Relay formats"} body={state.data?.hasRelayFormats ? "Go back to see the earlier formats." : "This program does not have Relay formats."} />}
+      {state.status === "ready" && (page > 1 || state.data?.totalPages > 1) ? (
+        <SectionTitle kicker={`Page ${page} of ${state.data?.totalPages ?? 0}`} title="Format pages" action={<><button className="text-button" disabled={page <= 1} onClick={() => setPage(page - 1)}>Previous</button><button className="text-button" disabled={page >= state.data?.totalPages} onClick={() => setPage(page + 1)}>Next</button></>} />
+      ) : null}
+    </section>
+  );
+}
+
+function ProgramDailyTotals({ programId }: { programId: string }) {
+  const [fromDate, setFromDate] = useState("");
+  const [toDate, setToDate] = useState("");
+  const [state, setState] = useState<Resource>({ status: "idle" });
+  const load = async () => {
+    setState({ status: "loading" });
+    try {
+      const search = new URLSearchParams({ programId, fromDate, toDate, groupBy: "day" });
+      const { data } = await callApi(`/analytics/overview?${search}`);
+      setState({ status: "ready", data });
+    } catch (error) {
+      setState({ status: "error", error: error instanceof Error ? error.message : "Unknown error" });
+    }
+  };
+  const daily = payload(state).daily;
+  return (
+    <section className="table-panel">
+      <SectionTitle kicker="Program performance" title="Daily totals by publish date" />
+      <form className="field-pair" onSubmit={(event) => { event.preventDefault(); void load(); }}>
+        <label>From <input type="date" value={fromDate} onChange={(event) => setFromDate(event.target.value)} required /></label>
+        <label>Through <input type="date" min={fromDate} value={toDate} onChange={(event) => setToDate(event.target.value)} required /></label>
+        <button className="text-button" disabled={state.status === "loading"}>Read daily totals</button>
+      </form>
+      {state.status === "loading" ? <div className="loading-block"><LoaderCircle className="spin" /> Reading daily totals…</div> : null}
+      {state.status === "error" ? <ErrorState title="Daily totals failed" body={state.error ?? "Unknown error"} /> : null}
+      {state.status === "ready" && !Array.isArray(daily) ? <Empty title="Daily totals unavailable" body="The API did not return a daily series." /> : null}
+      {Array.isArray(daily) ? <div className="data-table-wrap"><table className="data-table"><thead><tr><th>New York day</th><th>Posts</th><th>Lifetime views</th><th>CPM</th></tr></thead><tbody>
+        {daily.map((day: Json) => <tr key={day.date}><td>{day.date}</td><td>{whole.format(day.posts)}</td><td>{whole.format(day.views)}</td><td>{day.cpm == null ? "—" : cpmLabel(day.cpm)}</td></tr>)}
+      </tbody></table></div> : null}
+    </section>
   );
 }
 
@@ -945,6 +1041,10 @@ function Programs({ resources, loadResource }: { resources: Record<ResourceKey, 
           {invite.link ? <div className="invite-result"><CircleCheck size={17} /><div><strong>Invite ready</strong><span>{formatDate(invite.expiresAt, true)} · {invite.maxUses} uses</span></div><button onClick={() => void copyInvite()} aria-label="Copy invite link">{copied ? <Check size={16} /> : <Copy size={16} />}</button></div> : null}
         </div>
       </section>
+
+      {selectedProgram ? <ProgramRelayFormats key={`relay-${selectedProgram}`} programId={selectedProgram} /> : null}
+
+      {selectedProgram ? <ProgramDailyTotals key={`daily-${selectedProgram}`} programId={selectedProgram} /> : null}
 
       <section className="table-panel leaderboard-panel">
         <SectionTitle kicker="Program leaderboard" title={`${selectedProgramName} rankings`} action={<button className="text-button" onClick={() => setLeaderboardRefresh((value) => value + 1)} disabled={!selectedProgram || leaderboardState.status === "loading"}><RefreshCw size={14} /> Refresh</button>} />

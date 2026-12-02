@@ -158,11 +158,52 @@ const programs = await request({
   name: "List programs with pagination",
   path: "/programs?page=1&limit=2",
   expected: 200,
-  check: listCheck,
+  check: (payload) => ({
+    ok: Array.isArray(payload?.data) && payload.data.every((row) => typeof row.hasRelayFormats === "boolean"),
+    detail: "every program reports whether it has Relay formats",
+  }),
 });
 
 const programRows = extractRows(programs.payload);
 const programId = programRows[0]?.id;
+const relayProgram = programRows.find((row) => row.hasRelayFormats === true) ?? programRows[0];
+await request({
+  name: relayProgram ? "List Relay formats for a visible program" : "Check Relay formats for an unknown program",
+  path: `/programs/${encodeURIComponent(relayProgram?.id ?? "11111111-1111-4111-8111-111111111111")}/relay-formats?page=1&limit=2`,
+  expected: relayProgram ? 200 : 404,
+  check: (payload) => ({
+    ok: relayProgram
+      ? payload?.page === 1 &&
+        Number.isInteger(payload.total) &&
+        Number.isInteger(payload.totalPages) &&
+        payload.hasRelayFormats === relayProgram.hasRelayFormats &&
+        payload.hasRelayFormats === (payload.total > 0) &&
+        Array.isArray(payload.data) &&
+        payload.data.length === Math.min(payload.total, 2) &&
+        payload.data.every((row) =>
+          ["active", "archived"].includes(row.status) &&
+          typeof row.shownInApp === "boolean" &&
+          Number.isInteger(row.deliveredPackageCount) &&
+          Number.isInteger(row.verifiedPostCount) &&
+          row.layout &&
+          Array.isArray(row.included?.clips)
+        )
+      : typeof payload?.error === "string",
+    detail: relayProgram ? "page reflects program Relay flag and includes production details" : "unknown program is hidden behind a 404",
+  }),
+});
+if (programId) {
+  const date = new Intl.DateTimeFormat("sv-SE", { timeZone: "America/New_York" }).format(new Date());
+  await request({
+    name: "Daily published totals for one program",
+    path: `/analytics/overview?${new URLSearchParams({ programId, groupBy: "day", fromDate: date, toDate: date })}`,
+    expected: 200,
+    check: (payload) => {
+      const day = payload?.data?.daily?.[0];
+      return { ok: payload?.data?.daily?.length === 1 && day?.date === date && Number.isInteger(day.posts) && Number.isInteger(day.views) && (day.cpm === null || typeof day.cpm === "number"), detail: "returns one New York day and nullable CPM" };
+    },
+  });
+}
 await request({
   name: programId ? "Get a real program leaderboard" : "Get leaderboard validation response",
   path: `/analytics/leaderboard?program=${encodeURIComponent(programId ?? "11111111-1111-4111-8111-111111111111")}`,
@@ -190,7 +231,7 @@ const posts = await request({
     const postRows = extractRows(payload);
     if (!postRows.length) return { ok: true, detail: "valid post page with no rows" };
     const post = postRows[0];
-    const fields = ["creatorId", "crossPostGroupId", "url", "thumbnail", "metricsAvailable", "metricsRecordedAt", "deltaFromPrevDay"];
+    const fields = ["creatorId", "crossPostGroupId", "url", "thumbnail", "metricsAvailable", "metricsRecordedAt", "deltaFromPrevDay", "rejection"];
     return {
       ok: fields.every((field) => field in post) && typeof post.deltaFromPrevDay?.views === "number" && Number.isInteger(payload.totalPages) && postRows.every((row) => isConfirmation(row.confirmation)),
       detail: "post links, stable IDs, metrics, latest confirmation, and pagination returned",

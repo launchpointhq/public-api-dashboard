@@ -5,6 +5,7 @@ export const dynamic = "force-dynamic";
 
 const allowedGetPaths = [
   /^programs$/,
+  /^programs\/[^/]+\/relay-formats$/,
   /^posts$/,
   /^posts\/[^/]+$/,
   /^posts\/[^/]+\/metrics-history$/,
