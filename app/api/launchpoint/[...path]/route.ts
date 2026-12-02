@@ -85,7 +85,7 @@ async function forward(request: NextRequest, segments: string[], method: "GET" |
 
   const responseBody = await upstream.arrayBuffer();
   const headers = new Headers();
-  for (const name of ["content-type", "content-disposition", "x-ratelimit-limit", "x-ratelimit-remaining", "x-ratelimit-reset"]) {
+  for (const name of ["content-type", "content-disposition", "deprecation", "link", "x-ratelimit-limit", "x-ratelimit-remaining", "x-ratelimit-reset"]) {
     const value = upstream.headers.get(name);
     if (value) headers.set(name, value);
   }
