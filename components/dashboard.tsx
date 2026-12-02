@@ -956,6 +956,59 @@ function ProgramDailyTotals({ programId }: { programId: string }) {
   );
 }
 
+function coachPayStructureLabel(value: unknown) {
+  if (value === "flat") return "Flat";
+  if (value === "incentive") return "Incentive";
+  if (value === "acu") return "ACU";
+  return "—";
+}
+
+function ProgramCoaches({ programId }: { programId: string }) {
+  const [page, setPage] = useState(1);
+  const [revision, setRevision] = useState(0);
+  const [state, setState] = useState<Resource>({ status: "loading" });
+
+  useEffect(() => {
+    const controller = new AbortController();
+    setState({ status: "loading" });
+    void callApi(`/programs/${encodeURIComponent(programId)}/coaches?page=${page}&limit=10`, { signal: controller.signal })
+      .then(({ data }) => {
+        if (!controller.signal.aborted) setState({ status: "ready", data });
+      })
+      .catch((error: Error) => {
+        if (!controller.signal.aborted) setState({ status: "error", error: error.message });
+      });
+    return () => controller.abort();
+  }, [page, programId, revision]);
+
+  const coaches = rows(state);
+  const totalPages = payload(state).totalPages ?? 0;
+  return (
+    <section className="table-panel">
+      <SectionTitle kicker="Program team" title="Coaches and Campaign Managers" />
+      {state.status === "loading" ? <div className="loading-block"><LoaderCircle className="spin" /> Reading program coaches…</div> : state.status === "error" ? (
+        <ErrorState title="Program coaches failed to load" body={state.error ?? "Unknown error"} onRetry={() => setRevision((value) => value + 1)} />
+      ) : coaches.length ? (
+        <div className="data-table-wrap"><table className="data-table">
+          <thead><tr><th>Name</th><th>Role</th><th>Pay structure</th><th>Next pay structure</th><th>Estimated ACUs</th></tr></thead>
+          <tbody>{coaches.map((coach: Json, index: number) => (
+            <tr key={coach.id || index}>
+              <td><strong>{coach.name || "Name unavailable"}</strong>{coach.id ? <details><summary>Coach ID</summary><code>{coach.id}</code></details> : null}</td>
+              <td>{coach.roleTitle === "campaign_manager" ? "Campaign Manager" : coach.roleTitle === "coach" ? "Coach" : "—"}</td>
+              <td>{coachPayStructureLabel(coach.payStructure)}</td>
+              <td>{coachPayStructureLabel(coach.nextPayStructure?.type)}{coach.nextPayStructure?.startsAt ? <small className="table-subline">{formatDate(coach.nextPayStructure.startsAt, true)}</small> : null}</td>
+              <td>{Number.isFinite(coach.estimatedActiveCreatorUnits) ? coach.estimatedActiveCreatorUnits.toLocaleString("en-US", { maximumFractionDigits: 20 }) : "—"}</td>
+            </tr>
+          ))}</tbody>
+        </table></div>
+      ) : <Empty title="No coaches on this page" body="This page has no started, unended engagements." />}
+      {state.status === "ready" && (page > 1 || totalPages > 1) ? (
+        <SectionTitle kicker={`Page ${page}${totalPages >= page ? ` of ${totalPages}` : ""}`} title="Coach roster pages" action={<><button className="text-button" disabled={page <= 1} onClick={() => setPage(page - 1)}>Previous</button><button className="text-button" disabled={page >= totalPages} onClick={() => setPage(page + 1)}>Next</button></>} />
+      ) : null}
+    </section>
+  );
+}
+
 function Programs({ resources, loadResource }: { resources: Record<ResourceKey, Resource>; loadResource: (key: ResourceKey) => Promise<void> }) {
   const programs = rows(resources.programs);
   const contracts = rows(resources.contracts);
@@ -1041,6 +1094,8 @@ function Programs({ resources, loadResource }: { resources: Record<ResourceKey, 
           {invite.link ? <div className="invite-result"><CircleCheck size={17} /><div><strong>Invite ready</strong><span>{formatDate(invite.expiresAt, true)} · {invite.maxUses} uses</span></div><button onClick={() => void copyInvite()} aria-label="Copy invite link">{copied ? <Check size={16} /> : <Copy size={16} />}</button></div> : null}
         </div>
       </section>
+
+      {selectedProgram ? <ProgramCoaches key={`coaches-${selectedProgram}`} programId={selectedProgram} /> : null}
 
       {selectedProgram ? <ProgramRelayFormats key={`relay-${selectedProgram}`} programId={selectedProgram} /> : null}
 

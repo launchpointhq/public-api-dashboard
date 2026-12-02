@@ -109,6 +109,7 @@ async function request({ name, method = "GET", path, body, auth = true, expected
 
 const authPaths = [
   ["GET", "/programs?limit=1"],
+  ["GET", "/programs/11111111-1111-4111-8111-111111111111/coaches?limit=1"],
   ["GET", "/posts?limit=1"],
   ["GET", "/posts/excluded?programId=11111111-1111-4111-8111-111111111111&limit=1"],
   ["GET", "/onboarding/proofs?programId=11111111-1111-4111-8111-111111111111&limit=1"],
@@ -166,6 +167,37 @@ const programs = await request({
 
 const programRows = extractRows(programs.payload);
 const programId = programRows[0]?.id;
+const coachPayStructures = ["flat", "incentive", "acu"];
+await request({
+  name: programId ? "List coaches for a visible program" : "Check coaches for an unknown program",
+  path: `/programs/${encodeURIComponent(programId ?? "11111111-1111-4111-8111-111111111111")}/coaches?page=1&limit=2`,
+  expected: programId ? 200 : 404,
+  check: (payload) => ({
+    ok: programId
+      ? payload?.page === 1 &&
+        Number.isInteger(payload.total) && payload.total >= 0 &&
+        payload.totalPages === Math.ceil(payload.total / 2) &&
+        Array.isArray(payload.data) &&
+        payload.data.length === Math.min(payload.total, 2) &&
+        payload.data.every((row) =>
+          Object.keys(row).length === 6 &&
+          typeof row.id === "string" && row.id.length > 0 &&
+          typeof row.name === "string" && row.name.length > 0 &&
+          ["coach", "campaign_manager"].includes(row.roleTitle) &&
+          coachPayStructures.includes(row.payStructure) &&
+          (row.nextPayStructure === null || (
+            coachPayStructures.includes(row.nextPayStructure?.type) &&
+            typeof row.nextPayStructure?.startsAt === "string" &&
+            Number.isFinite(Date.parse(row.nextPayStructure.startsAt))
+          )) &&
+          (row.payStructure === "acu"
+            ? Number.isFinite(row.estimatedActiveCreatorUnits) && row.estimatedActiveCreatorUnits >= 0
+            : row.estimatedActiveCreatorUnits === null)
+        )
+      : typeof payload?.error === "string",
+    detail: programId ? "bounded page includes only non-monetary coach roster fields when there are rows" : "unknown program is hidden behind a 404",
+  }),
+});
 const relayProgram = programRows.find((row) => row.hasRelayFormats === true) ?? programRows[0];
 await request({
   name: relayProgram ? "List Relay formats for a visible program" : "Check Relay formats for an unknown program",
