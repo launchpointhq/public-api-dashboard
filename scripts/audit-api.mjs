@@ -192,6 +192,18 @@ await request({
     detail: relayProgram ? "page reflects program Relay flag and includes production details" : "unknown program is hidden behind a 404",
   }),
 });
+if (programId) {
+  const date = new Intl.DateTimeFormat("sv-SE", { timeZone: "America/New_York" }).format(new Date());
+  await request({
+    name: "Daily published totals for one program",
+    path: `/analytics/overview?${new URLSearchParams({ programId, groupBy: "day", fromDate: date, toDate: date })}`,
+    expected: 200,
+    check: (payload) => {
+      const day = payload?.data?.daily?.[0];
+      return { ok: payload?.data?.daily?.length === 1 && day?.date === date && Number.isInteger(day.posts) && Number.isInteger(day.views) && (day.cpm === null || typeof day.cpm === "number"), detail: "returns one New York day and nullable CPM" };
+    },
+  });
+}
 await request({
   name: programId ? "Get a real program leaderboard" : "Get leaderboard validation response",
   path: `/analytics/leaderboard?program=${encodeURIComponent(programId ?? "11111111-1111-4111-8111-111111111111")}`,
@@ -219,7 +231,7 @@ const posts = await request({
     const postRows = extractRows(payload);
     if (!postRows.length) return { ok: true, detail: "valid post page with no rows" };
     const post = postRows[0];
-    const fields = ["creatorId", "crossPostGroupId", "url", "thumbnail", "metricsAvailable", "metricsRecordedAt", "deltaFromPrevDay"];
+    const fields = ["creatorId", "crossPostGroupId", "url", "thumbnail", "metricsAvailable", "metricsRecordedAt", "deltaFromPrevDay", "rejection"];
     return {
       ok: fields.every((field) => field in post) && typeof post.deltaFromPrevDay?.views === "number" && Number.isInteger(payload.totalPages) && postRows.every((row) => isConfirmation(row.confirmation)),
       detail: "post links, stable IDs, metrics, latest confirmation, and pagination returned",
