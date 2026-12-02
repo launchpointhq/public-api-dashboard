@@ -860,6 +860,62 @@ function Money({ resources, loadResource }: { resources: Record<ResourceKey, Res
   );
 }
 
+function ProgramRelayFormats({ programId }: { programId: string }) {
+  const [page, setPage] = useState(1);
+  const [revision, setRevision] = useState(0);
+  const [state, setState] = useState<Resource>({ status: "loading" });
+  useEffect(() => {
+    const controller = new AbortController();
+    setState({ status: "loading" });
+    void callApi(`/programs/${encodeURIComponent(programId)}/relay-formats?page=${page}`, { signal: controller.signal })
+      .then(({ data }) => {
+        if (!controller.signal.aborted) setState({ status: "ready", data });
+      })
+      .catch((error: Error) => {
+        if (!controller.signal.aborted) setState({ status: "error", error: error.message });
+      });
+    return () => controller.abort();
+  }, [page, programId, revision]);
+
+  const formats = rows(state);
+  return (
+    <section className="table-panel">
+      <SectionTitle kicker="Relay production" title="Relay formats" />
+      {state.status === "loading" ? <div className="loading-block"><LoaderCircle className="spin" /> Reading Relay formats…</div> : state.status === "error" ? (
+        <ErrorState title="Relay formats failed to load" body={state.error ?? "Unknown error"} onRetry={() => setRevision((value) => value + 1)} />
+      ) : formats.length ? (
+        <div className="data-table-wrap"><table className="data-table">
+          <thead><tr><th>Format</th><th>Setup</th><th>Production</th><th>Last revision</th><th>Layout and clips</th></tr></thead>
+          <tbody>{formats.map((format: Json) => (
+            <tr key={format.id}>
+              <td><strong>{format.name ?? "Untitled format"}</strong><small className="table-subline">{format.status} · {format.shownInApp ? "Shown in app" : "Not shown in app"}</small></td>
+              <td>{format.setupComplete === null ? "Not assessed" : format.setupComplete ? "Complete" : "Incomplete"}{format.setupIssues?.length ? <small className="table-subline">{format.setupIssues.map((issue: string) => issue.replaceAll("_", " ")).join(", ")}</small> : null}</td>
+              <td>{format.deliveredPackageCount} delivered<small className="table-subline">{format.verifiedPostCount} verified posts</small></td>
+              <td>{format.lastEditedBy?.name ?? "Editor unknown"}<small className="table-subline">{formatDate(format.lastEditedAt)}</small></td>
+              <td>{format.layout.editingMode === "auto" ? "Auto edit" : format.layout.editingMode === "human" ? "Human edit" : "No layout"}<small className="table-subline">{format.included.clips.length} clips · {format.included.exampleVideoUrls.length} examples</small>
+                <details><summary>View specifications</summary>
+                  {format.layout.autoEdit ? <pre>{JSON.stringify(format.layout.autoEdit, null, 2)}</pre> : null}
+                  <ol>{format.included.clips.map((clip: Json) => <li key={clip.position}>
+                    <strong>{clip.inputKind} · {clip.captureMethod.replaceAll("_", " ")} · {clip.minAssetCount} minimum assets</strong>
+                    {clip.script ? <small className="table-subline">Script: {clip.script}</small> : null}
+                    {clip.directions ? <small className="table-subline">Directions: {clip.directions}</small> : null}
+                    {clip.introScript ? <small className="table-subline">Intro script: {clip.introScript}</small> : null}
+                    {clip.introDirections ? <small className="table-subline">Intro directions: {clip.introDirections}</small> : null}
+                  </li>)}</ol>
+                  {format.included.exampleVideoUrls.map((url: string) => <small key={url} className="table-subline">{url}</small>)}
+                </details>
+              </td>
+            </tr>
+          ))}</tbody>
+        </table></div>
+      ) : <Empty title={state.data?.hasRelayFormats ? "No formats on this page" : "No Relay formats"} body={state.data?.hasRelayFormats ? "Go back to see the earlier formats." : "This program does not have Relay formats."} />}
+      {state.status === "ready" && (page > 1 || state.data?.totalPages > 1) ? (
+        <SectionTitle kicker={`Page ${page} of ${state.data?.totalPages ?? 0}`} title="Format pages" action={<><button className="text-button" disabled={page <= 1} onClick={() => setPage(page - 1)}>Previous</button><button className="text-button" disabled={page >= state.data?.totalPages} onClick={() => setPage(page + 1)}>Next</button></>} />
+      ) : null}
+    </section>
+  );
+}
+
 function Programs({ resources, loadResource }: { resources: Record<ResourceKey, Resource>; loadResource: (key: ResourceKey) => Promise<void> }) {
   const programs = rows(resources.programs);
   const contracts = rows(resources.contracts);
@@ -945,6 +1001,8 @@ function Programs({ resources, loadResource }: { resources: Record<ResourceKey, 
           {invite.link ? <div className="invite-result"><CircleCheck size={17} /><div><strong>Invite ready</strong><span>{formatDate(invite.expiresAt, true)} · {invite.maxUses} uses</span></div><button onClick={() => void copyInvite()} aria-label="Copy invite link">{copied ? <Check size={16} /> : <Copy size={16} />}</button></div> : null}
         </div>
       </section>
+
+      {selectedProgram ? <ProgramRelayFormats key={selectedProgram} programId={selectedProgram} /> : null}
 
       <section className="table-panel leaderboard-panel">
         <SectionTitle kicker="Program leaderboard" title={`${selectedProgramName} rankings`} action={<button className="text-button" onClick={() => setLeaderboardRefresh((value) => value + 1)} disabled={!selectedProgram || leaderboardState.status === "loading"}><RefreshCw size={14} /> Refresh</button>} />

@@ -158,11 +158,40 @@ const programs = await request({
   name: "List programs with pagination",
   path: "/programs?page=1&limit=2",
   expected: 200,
-  check: listCheck,
+  check: (payload) => ({
+    ok: Array.isArray(payload?.data) && payload.data.every((row) => typeof row.hasRelayFormats === "boolean"),
+    detail: "every program reports whether it has Relay formats",
+  }),
 });
 
 const programRows = extractRows(programs.payload);
 const programId = programRows[0]?.id;
+const relayProgram = programRows.find((row) => row.hasRelayFormats === true) ?? programRows[0];
+await request({
+  name: relayProgram ? "List Relay formats for a visible program" : "Check Relay formats for an unknown program",
+  path: `/programs/${encodeURIComponent(relayProgram?.id ?? "11111111-1111-4111-8111-111111111111")}/relay-formats?page=1&limit=2`,
+  expected: relayProgram ? 200 : 404,
+  check: (payload) => ({
+    ok: relayProgram
+      ? payload?.page === 1 &&
+        Number.isInteger(payload.total) &&
+        Number.isInteger(payload.totalPages) &&
+        payload.hasRelayFormats === relayProgram.hasRelayFormats &&
+        payload.hasRelayFormats === (payload.total > 0) &&
+        Array.isArray(payload.data) &&
+        payload.data.length === Math.min(payload.total, 2) &&
+        payload.data.every((row) =>
+          ["active", "archived"].includes(row.status) &&
+          typeof row.shownInApp === "boolean" &&
+          Number.isInteger(row.deliveredPackageCount) &&
+          Number.isInteger(row.verifiedPostCount) &&
+          row.layout &&
+          Array.isArray(row.included?.clips)
+        )
+      : typeof payload?.error === "string",
+    detail: relayProgram ? "page reflects program Relay flag and includes production details" : "unknown program is hidden behind a 404",
+  }),
+});
 await request({
   name: programId ? "Get a real program leaderboard" : "Get leaderboard validation response",
   path: `/analytics/leaderboard?program=${encodeURIComponent(programId ?? "11111111-1111-4111-8111-111111111111")}`,
