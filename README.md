@@ -33,11 +33,7 @@ The latest timings are documented in [docs/upstream-api-findings.md](docs/upstre
 
 ## Program coaches
 
-After the matching backend deploy, select a campaign in **Programs** to read
-its paginated **Coaches and Campaign Managers** roster. It shows names, roles,
-current and scheduled pay structures, and current-cycle ACUs without monetary
-amounts. The API lab also provides **List program coaches**. Run the expanded
-audit only after the backend deploy; it accepts empty coach pages.
+Select a campaign in **Programs** to see its Coaches and Campaign Managers: role, current and next pay structure, and estimated ACUs this pay cycle. No pay amounts are shown. Needs the matching backend deploy.
 
 ## Review attribution
 

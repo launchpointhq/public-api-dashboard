@@ -867,14 +867,14 @@ function Money({ resources, loadResource }: { resources: Record<ResourceKey, Res
   );
 }
 
-function ProgramRelayFormats({ programId }: { programId: string }) {
+function usePagedResource(path: string) {
   const [page, setPage] = useState(1);
   const [revision, setRevision] = useState(0);
   const [state, setState] = useState<Resource>({ status: "loading" });
   useEffect(() => {
     const controller = new AbortController();
     setState({ status: "loading" });
-    void callApi(`/programs/${encodeURIComponent(programId)}/relay-formats?page=${page}`, { signal: controller.signal })
+    void callApi(`${path}?page=${page}`, { signal: controller.signal })
       .then(({ data }) => {
         if (!controller.signal.aborted) setState({ status: "ready", data });
       })
@@ -882,14 +882,23 @@ function ProgramRelayFormats({ programId }: { programId: string }) {
         if (!controller.signal.aborted) setState({ status: "error", error: error.message });
       });
     return () => controller.abort();
-  }, [page, programId, revision]);
+  }, [page, path, revision]);
+  return { state, page, setPage, retry: () => setRevision((value) => value + 1) };
+}
 
+function PageControls({ title, page, totalPages, setPage }: { title: string; page: number; totalPages: number; setPage: (page: number) => void }) {
+  if (page <= 1 && totalPages <= 1) return null;
+  return <SectionTitle kicker={`Page ${page} of ${totalPages}`} title={title} action={<><button className="text-button" disabled={page <= 1} onClick={() => setPage(page - 1)}>Previous</button><button className="text-button" disabled={page >= totalPages} onClick={() => setPage(page + 1)}>Next</button></>} />;
+}
+
+function ProgramRelayFormats({ programId }: { programId: string }) {
+  const { state, page, setPage, retry } = usePagedResource(`/programs/${encodeURIComponent(programId)}/relay-formats`);
   const formats = rows(state);
   return (
     <section className="table-panel">
       <SectionTitle kicker="Relay production" title="Relay formats" />
       {state.status === "loading" ? <div className="loading-block"><LoaderCircle className="spin" /> Reading Relay formats…</div> : state.status === "error" ? (
-        <ErrorState title="Relay formats failed to load" body={state.error ?? "Unknown error"} onRetry={() => setRevision((value) => value + 1)} />
+        <ErrorState title="Relay formats failed to load" body={state.error ?? "Unknown error"} onRetry={retry} />
       ) : formats.length ? (
         <div className="data-table-wrap"><table className="data-table">
           <thead><tr><th>Format</th><th>Setup</th><th>Production</th><th>Last revision</th><th>Layout and clips</th></tr></thead>
@@ -916,9 +925,7 @@ function ProgramRelayFormats({ programId }: { programId: string }) {
           ))}</tbody>
         </table></div>
       ) : <Empty title={state.data?.hasRelayFormats ? "No formats on this page" : "No Relay formats"} body={state.data?.hasRelayFormats ? "Go back to see the earlier formats." : "This program does not have Relay formats."} />}
-      {state.status === "ready" && (page > 1 || state.data?.totalPages > 1) ? (
-        <SectionTitle kicker={`Page ${page} of ${state.data?.totalPages ?? 0}`} title="Format pages" action={<><button className="text-button" disabled={page <= 1} onClick={() => setPage(page - 1)}>Previous</button><button className="text-button" disabled={page >= state.data?.totalPages} onClick={() => setPage(page + 1)}>Next</button></>} />
-      ) : null}
+      {state.status === "ready" ? <PageControls title="Format pages" page={page} totalPages={state.data?.totalPages ?? 0} setPage={setPage} /> : null}
     </section>
   );
 }
@@ -956,55 +963,32 @@ function ProgramDailyTotals({ programId }: { programId: string }) {
   );
 }
 
-function coachPayStructureLabel(value: unknown) {
-  if (value === "flat") return "Flat";
-  if (value === "incentive") return "Incentive";
-  if (value === "acu") return "ACU";
-  return "—";
-}
+const coachRoleLabels: Record<string, string> = { coach: "Coach", campaign_manager: "Campaign Manager" };
+const coachPayStructureLabels: Record<string, string> = { flat: "Flat", incentive: "Incentive", acu: "ACU" };
 
 function ProgramCoaches({ programId }: { programId: string }) {
-  const [page, setPage] = useState(1);
-  const [revision, setRevision] = useState(0);
-  const [state, setState] = useState<Resource>({ status: "loading" });
-
-  useEffect(() => {
-    const controller = new AbortController();
-    setState({ status: "loading" });
-    void callApi(`/programs/${encodeURIComponent(programId)}/coaches?page=${page}&limit=10`, { signal: controller.signal })
-      .then(({ data }) => {
-        if (!controller.signal.aborted) setState({ status: "ready", data });
-      })
-      .catch((error: Error) => {
-        if (!controller.signal.aborted) setState({ status: "error", error: error.message });
-      });
-    return () => controller.abort();
-  }, [page, programId, revision]);
-
+  const { state, page, setPage, retry } = usePagedResource(`/programs/${encodeURIComponent(programId)}/coaches`);
   const coaches = rows(state);
-  const totalPages = payload(state).totalPages ?? 0;
   return (
     <section className="table-panel">
       <SectionTitle kicker="Program team" title="Coaches and Campaign Managers" />
       {state.status === "loading" ? <div className="loading-block"><LoaderCircle className="spin" /> Reading program coaches…</div> : state.status === "error" ? (
-        <ErrorState title="Program coaches failed to load" body={state.error ?? "Unknown error"} onRetry={() => setRevision((value) => value + 1)} />
+        <ErrorState title="Program coaches failed to load" body={state.error ?? "Unknown error"} onRetry={retry} />
       ) : coaches.length ? (
         <div className="data-table-wrap"><table className="data-table">
           <thead><tr><th>Name</th><th>Role</th><th>Pay structure</th><th>Next pay structure</th><th>Estimated ACUs</th></tr></thead>
-          <tbody>{coaches.map((coach: Json, index: number) => (
-            <tr key={coach.id || index}>
-              <td><strong>{coach.name || "Name unavailable"}</strong>{coach.id ? <details><summary>Coach ID</summary><code>{coach.id}</code></details> : null}</td>
-              <td>{coach.roleTitle === "campaign_manager" ? "Campaign Manager" : coach.roleTitle === "coach" ? "Coach" : "—"}</td>
-              <td>{coachPayStructureLabel(coach.payStructure)}</td>
-              <td>{coachPayStructureLabel(coach.nextPayStructure?.type)}{coach.nextPayStructure?.startsAt ? <small className="table-subline">{formatDate(coach.nextPayStructure.startsAt, true)}</small> : null}</td>
-              <td>{Number.isFinite(coach.estimatedActiveCreatorUnits) ? coach.estimatedActiveCreatorUnits.toLocaleString("en-US", { maximumFractionDigits: 20 }) : "—"}</td>
+          <tbody>{coaches.map((coach: Json) => (
+            <tr key={coach.id}>
+              <td><strong>{coach.name}</strong><small className="table-subline">{coach.id}</small></td>
+              <td>{coachRoleLabels[coach.roleTitle]}</td>
+              <td>{coachPayStructureLabels[coach.payStructure]}</td>
+              <td>{coach.nextPayStructure ? <>{coachPayStructureLabels[coach.nextPayStructure.type]}<small className="table-subline">{formatDate(coach.nextPayStructure.startsAt, true)}</small></> : "—"}</td>
+              <td>{coach.estimatedActiveCreatorUnits === null ? "—" : coach.estimatedActiveCreatorUnits.toLocaleString("en-US", { maximumFractionDigits: 2 })}</td>
             </tr>
           ))}</tbody>
         </table></div>
-      ) : <Empty title="No coaches on this page" body="This page has no started, unended engagements." />}
-      {state.status === "ready" && (page > 1 || totalPages > 1) ? (
-        <SectionTitle kicker={`Page ${page}${totalPages >= page ? ` of ${totalPages}` : ""}`} title="Coach roster pages" action={<><button className="text-button" disabled={page <= 1} onClick={() => setPage(page - 1)}>Previous</button><button className="text-button" disabled={page >= totalPages} onClick={() => setPage(page + 1)}>Next</button></>} />
-      ) : null}
+      ) : <Empty title="No coaches on this page" body="This program has no active Coach or Campaign Manager." />}
+      {state.status === "ready" ? <PageControls title="Coach pages" page={page} totalPages={state.data?.totalPages ?? 0} setPage={setPage} /> : null}
     </section>
   );
 }
