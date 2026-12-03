@@ -31,6 +31,10 @@ Run the application-pool audit after the matching backend change is deployed. It
 
 The latest timings are documented in [docs/upstream-api-findings.md](docs/upstream-api-findings.md). `profile:api` provides a safe, read-only latency pass.
 
+## Program coaches
+
+Select a campaign in **Programs** to see its Coaches and Campaign Managers: role, current and next pay structure, and estimated ACUs this pay cycle. No pay amounts are shown. Needs the matching backend deploy.
+
 ## Review attribution
 
 The Content table and post detail show the video's confirmation: time, views then, and `confirmedBy`. A Launchpoint job shows as a system actor.
