@@ -275,6 +275,16 @@ const postRows = extractRows(posts.payload);
 const postId = postRows[0]?.id ?? postRows[0]?.postId ?? postRows[0]?.videoId;
 
 await request({
+  name: "List tracked X posts",
+  path: "/posts?platform=twitter&limit=1",
+  expected: 200,
+  check: (payload) => ({
+    ok: Array.isArray(payload?.data) && payload.data.every((post) => post.platform === "twitter"),
+    detail: "X filter accepts an empty page and returns only X posts when present",
+  }),
+});
+
+await request({
   name: postId ? "Get a real post" : "Get post validation response",
   path: `/posts/${encodeURIComponent(postId ?? "not-a-real-post")}`,
   expected: postId ? 200 : [400, 404],
