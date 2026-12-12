@@ -252,6 +252,7 @@ function PlatformMark({ platform }: { platform: string }) {
     instagram: "IG",
     snapchat: "SC",
     tiktok: "TT",
+    twitter: "X",
     youtube: "YT",
   };
   const label = labels[normalized] ?? normalized.slice(0, 2).toUpperCase();
@@ -670,7 +671,7 @@ function Content({ resources, loadResource }: { resources: Record<ResourceKey, R
         <div className="table-toolbar">
           <div className="search-field"><Search size={16} /><input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search title or creator" aria-label="Search content" /></div>
           <div className="filter-pills" aria-label="Filter by platform">
-            {["all", "instagram", "tiktok", "youtube", "facebook", "snapchat"].map((item) => <button key={item} className={platform === item ? "active" : ""} onClick={() => setPlatform(item)}>{item}</button>)}
+            {["all", "instagram", "tiktok", "youtube", "facebook", "snapchat", "twitter"].map((item) => <button key={item} className={platform === item ? "active" : ""} onClick={() => setPlatform(item)}>{item === "twitter" ? "X" : item}</button>)}
           </div>
           <button className="secondary-button" onClick={() => void exportPosts()} disabled={exporting}>
             {exporting ? <LoaderCircle size={15} className="spin" /> : <ArrowDownToLine size={15} />} Export CSV
@@ -792,13 +793,16 @@ function NetworkView({ resources, loadResource }: { resources: Record<ResourceKe
               {creators.map((creator: Json) => {
                 const campaigns = Array.isArray(creator.campaigns) ? creator.campaigns : [];
                 const handles = campaigns.flatMap((campaign: Json) => campaign.handles ?? []);
+                const handleLabels = Array.from(new Set(handles.flatMap((handle: Json) =>
+                  handle.handle ? [handle.platform === "twitter" ? `X: @${handle.handle}` : `@${handle.handle}`] : [],
+                )));
                 return <tr key={creator.id}><td><div className="avatar-cell"><span>{String(creator.name || "?").slice(0, 1)}</span><div><strong>{creator.name || "Unnamed creator"}</strong></div></div></td><td><Badge tone={creator.status === "active" ? "good" : "neutral"}>{creator.status || "inactive"}</Badge></td><td>{campaigns.length ? <details><summary>{campaigns.length} program(s)</summary>{campaigns.map((campaign: Json) => <div key={campaign.programId}>
                   <strong>{campaign.programName}</strong>
                   <small className="table-subline">Joined: {formatDate(campaign.joinedAt)} · First post: {formatDate(campaign.firstPostAt)}</small>
                   <small className="table-subline">Trial: {campaign.trial?.state ?? "None"} · Warm-up: {campaign.warmup?.submitted ? formatDate(campaign.warmup.submittedAt) : campaign.warmup ? "Not submitted" : "Unavailable"}</small>
                   {campaign.discordChannelId ? <small className="table-subline">Creator channel: {campaign.discordChannelId}</small> : null}
                   {campaign.coach ? <small className="table-subline">Coach: {campaign.coach.name} · Assigned: {formatDate(campaign.coach.assignedAt)}{campaign.coach.discordChannelId ? ` · Channel: ${campaign.coach.discordChannelId}` : ""}</small> : null}
-                </div>)}</details> : "—"}</td><td>{handles.length ? handles.slice(0, 2).map((handle: Json) => `@${handle.handle}`).join(", ") : "—"}</td><td>{creator.phone ? String(creator.phone) : "—"}</td></tr>;
+                </div>)}</details> : "—"}</td><td>{handleLabels.join(", ") || "—"}</td><td>{creator.phone ? String(creator.phone) : "—"}</td></tr>;
               })}
             </tbody></table></div>
           ) : <Empty title="No contracted creators" body="The key is connected; this test company has no creator rows yet." />}
